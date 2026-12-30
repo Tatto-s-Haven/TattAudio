@@ -33,8 +33,9 @@ A fast, local Text-to-Speech & Voice-Cloning studio engineered for **8 GB VRAM +
    Double-click **`Start-TattAudio.bat`**.
    This automatically:
    - Starts the local FastAPI backend (`http://127.0.0.1:8000`)
-   - Opens a free HTTPS Cloudflare Tunnel (`https://....trycloudflare.com`)
-   - Updates `docs/backend.json` and pushes it to GitHub so **`https://tatto-s-haven.github.io/TattAudio/`** connects to your PC automatically from any phone, tablet, or computer.
+   - Opens a free HTTPS tunnel via **`localhost.run`** (`https://....app.lhr.life`) using built-in Windows `ssh.exe`
+   - Verifies `HTTP 200 OK` on `/api/status`
+   - Updates `docs/backend.json` and pushes it to GitHub (and auto-updates if the domain rotates) so **`https://tatto-s-haven.github.io/TattAudio/`** connects automatically from any phone, tablet, or computer.
 
    *(To run local-only without a public tunnel, run `Start-TattAudio.bat local`.)*
 
