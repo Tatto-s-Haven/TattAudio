@@ -1,0 +1,404 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Hybrid TTS Studio (CPU + GPU)</title>
+  <style>
+    :root {
+      --bg: #0f1117;
+      --panel: #171a23;
+      --border: #262b38;
+      --text: #e6e9f0;
+      --muted: #9aa3b2;
+      --accent: #6c8cff;
+      --accent-2: #34d399;
+      --warn: #f59e0b;
+      --danger: #ef4444;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+    }
+    .container { max-width: 980px; margin: 0 auto; padding: 24px 16px 48px; }
+    header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 18px; }
+    h1 { margin: 0; font-size: 1.45rem; font-weight: 700; }
+    .subtitle { color: var(--muted); font-size: 0.9rem; margin-top: 2px; }
+    .status-bar {
+      display: flex; flex-wrap: wrap; gap: 10px; align-items: center;
+      background: var(--panel); border: 1px solid var(--border);
+      border-radius: 10px; padding: 10px 14px; margin-bottom: 18px; font-size: 0.85rem;
+    }
+    .pill {
+      padding: 4px 10px; border-radius: 999px; background: #1f2430; border: 1px solid var(--border);
+      display: inline-flex; align-items: center; gap: 6px;
+    }
+    .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
+    .dot.on { background: var(--accent-2); }
+    .dot.warn { background: var(--warn); }
+    .tabs { display: flex; gap: 8px; margin-bottom: 16px; flex-wrap: wrap; }
+    .tab-btn {
+      background: var(--panel); color: var(--muted); border: 1px solid var(--border);
+      padding: 9px 16px; border-radius: 8px; cursor: pointer; font-weight: 600; font-size: 0.9rem;
+    }
+    .tab-btn.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+    .card {
+      background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 18px;
+      display: none;
+    }
+    .card.active { display: block; }
+    label { display: block; font-size: 0.85rem; color: var(--muted); margin: 12px 0 6px; font-weight: 600; }
+    textarea, input[type="text"], input[type="number"], select {
+      width: 100%; background: #10131a; color: var(--text); border: 1px solid var(--border);
+      border-radius: 8px; padding: 10px 12px; font-size: 0.95rem; font-family: inherit;
+    }
+    textarea { min-height: 110px; resize: vertical; }
+    .row { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; }
+    .actions { display: flex; gap: 10px; align-items: center; margin-top: 16px; flex-wrap: wrap; }
+    button.primary {
+      background: var(--accent); color: #fff; border: none; padding: 10px 18px;
+      border-radius: 8px; font-weight: 600; cursor: pointer; font-size: 0.95rem;
+    }
+    button.secondary {
+      background: #232836; color: var(--text); border: 1px solid var(--border);
+      padding: 8px 14px; border-radius: 8px; font-weight: 600; cursor: pointer; font-size: 0.85rem;
+    }
+    button:disabled { opacity: 0.55; cursor: not-allowed; }
+    .result {
+      margin-top: 16px; padding: 14px; border-radius: 10px; background: #10131a;
+      border: 1px solid var(--border); display: none;
+    }
+    .result.show { display: block; }
+    audio { width: 100%; margin-top: 8px; }
+    .meta { font-size: 0.85rem; color: var(--accent-2); margin-bottom: 6px; }
+    .error { color: var(--danger); font-size: 0.9rem; margin-top: 10px; }
+    .seg-list { margin-top: 10px; font-size: 0.82rem; color: var(--muted); }
+    .seg-item { padding: 4px 0; border-bottom: 1px solid #1d222e; }
+    .checkbox-row { display: flex; align-items: center; gap: 8px; margin-top: 12px; font-size: 0.88rem; color: var(--muted); }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div>
+        <h1>Hybrid TTS Studio</h1>
+        <div class="subtitle">CPU (Kokoro-82M + Whisper + Stitcher) &amp; GPU (Qwen3-TTS) working in sync</div>
+      </div>
+      <button class="secondary" onclick="unloadGpu()">Unload GPU VRAM</button>
+    </header>
+
+    <div class="status-bar" id="statusBar">
+      <span class="pill">Loading hardware status...</span>
+    </div>
+
+    <div class="tabs">
+      <button class="tab-btn active" onclick="switchTab('fast', this)">1. Fast Narrator (CPU)</button>
+      <button class="tab-btn" onclick="switchTab('clone', this)">2. Voice Clone (GPU)</button>
+      <button class="tab-btn" onclick="switchTab('hybrid', this)">3. Hybrid Sync Studio</button>
+    </div>
+
+    <!-- TAB 1: FAST CPU -->
+    <div id="tab-fast" class="card active">
+      <label for="fastText">Text to Speak (Kokoro-82M on CPU)</label>
+      <textarea id="fastText" placeholder="Enter text here...">Welcome to Hybrid TTS Studio. This voice is running locally on your Intel Core i7 CPU, keeping your RTX 3070 VRAM completely free.</textarea>
+      <div class="row">
+        <div>
+          <label for="fastVoice">Voice</label>
+          <select id="fastVoice"><option value="af_sarah">af_sarah</option></select>
+        </div>
+        <div>
+          <label for="fastSpeed">Speed (0.5 - 2.0)</label>
+          <input id="fastSpeed" type="number" min="0.5" max="2.0" step="0.05" value="1.0" />
+        </div>
+        <div>
+          <label for="fastLang">Language</label>
+          <select id="fastLang">
+            <option value="en-us">English (US)</option>
+            <option value="en-gb">English (UK)</option>
+          </select>
+        </div>
+      </div>
+      <div class="actions">
+        <button class="primary" id="fastBtn" onclick="runFastTts()">Generate on CPU</button>
+      </div>
+      <div id="fastError" class="error"></div>
+      <div id="fastResult" class="result">
+        <div class="meta" id="fastMeta"></div>
+        <audio id="fastAudio" controls></audio>
+      </div>
+    </div>
+
+    <!-- TAB 2: GPU VOICE CLONE -->
+    <div id="tab-clone" class="card">
+      <label for="cloneFile">Reference Voice Clip (.wav / .mp3, 3-10 seconds)</label>
+      <input id="cloneFile" type="file" accept="audio/*" />
+
+      <label for="cloneRefText">Reference Transcript (leave blank to auto-transcribe on CPU with Whisper)</label>
+      <input id="cloneRefText" type="text" placeholder="Optional: exact words spoken in the reference clip" />
+
+      <label for="cloneText">Text to Generate in Cloned Voice (Qwen3-TTS on RTX 3070)</label>
+      <textarea id="cloneText" placeholder="Type what you want the cloned voice to say...">This is a zero-shot voice clone running on my RTX 3070 GPU, while Whisper handled transcription on the CPU.</textarea>
+
+      <div class="row">
+        <div>
+          <label for="cloneLang">Language</label>
+          <select id="cloneLang">
+            <option value="English">English</option>
+            <option value="Chinese">Chinese</option>
+            <option value="Japanese">Japanese</option>
+            <option value="French">French</option>
+            <option value="German">German</option>
+            <option value="Spanish">Spanish</option>
+          </select>
+        </div>
+      </div>
+      <div class="checkbox-row">
+        <input type="checkbox" id="cloneUnload" />
+        <label for="cloneUnload" style="margin:0;">Unload GPU VRAM immediately after generation</label>
+      </div>
+      <div class="actions">
+        <button class="primary" id="cloneBtn" onclick="runCloneTts()">Clone &amp; Generate on GPU</button>
+      </div>
+      <div id="cloneError" class="error"></div>
+      <div id="cloneResult" class="result">
+        <div class="meta" id="cloneMeta"></div>
+        <audio id="cloneAudio" controls></audio>
+      </div>
+    </div>
+
+    <!-- TAB 3: HYBRID SYNC -->
+    <div id="tab-hybrid" class="card">
+      <div class="row" style="align-items: end;">
+        <div>
+          <label for="llmTopic">Optional: Generate Script with Local LLM (Ollama)</label>
+          <input id="llmTopic" type="text" placeholder="e.g., A sci-fi AI explaining how hybrid CPU+GPU works" />
+        </div>
+        <div>
+          <button class="secondary" id="llmBtn" onclick="generateScript()" style="width:100%; height:41px;">Write Script via Ollama</button>
+        </div>
+      </div>
+
+      <label for="hybridScript">Multi-Engine Script ([NARRATOR] runs on CPU Kokoro, [CLONE] runs on GPU Qwen3-TTS)</label>
+      <textarea id="hybridScript" style="min-height:150px;">[NARRATOR] Welcome to our hybrid audio pipeline.
+[NARRATOR] Notice how fast and clean the narrator lines render on the CPU.
+[CLONE] And whenever a line needs my custom cloned voice, the RTX 3070 steps in seamlessly.</textarea>
+
+      <div class="row">
+        <div>
+          <label for="hybridVoice">Narrator Voice (CPU)</label>
+          <select id="hybridVoice"><option value="af_sarah">af_sarah</option></select>
+        </div>
+        <div>
+          <label for="hybridPause">Pause Between Lines (sec)</label>
+          <input id="hybridPause" type="number" min="0" max="2" step="0.05" value="0.35" />
+        </div>
+        <div>
+          <label for="hybridRefFile">Reference Clip (required if [CLONE] is used)</label>
+          <input id="hybridRefFile" type="file" accept="audio/*" />
+        </div>
+      </div>
+      <div class="checkbox-row">
+        <input type="checkbox" id="hybridUnload" checked />
+        <label for="hybridUnload" style="margin:0;">Unload GPU VRAM after stitching completes</label>
+      </div>
+      <div class="actions">
+        <button class="primary" id="hybridBtn" onclick="runHybridTts()">Run Hybrid Sync Pipeline</button>
+      </div>
+      <div id="hybridError" class="error"></div>
+      <div id="hybridResult" class="result">
+        <div class="meta" id="hybridMeta"></div>
+        <audio id="hybridAudio" controls></audio>
+        <div id="hybridSegments" class="seg-list"></div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    function switchTab(name, btn) {
+      document.querySelectorAll('.card').forEach(c => c.classList.remove('active'));
+      document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+      document.getElementById('tab-' + name).classList.add('active');
+      btn.classList.add('active');
+    }
+
+    async function refreshStatus() {
+      try {
+        const res = await fetch('/api/status');
+        const data = await res.json();
+        const hw = data.hardware;
+        const eng = data.engines;
+        const gpuText = hw.gpu
+          ? `${hw.gpu.name}: ${hw.gpu.vram_used_gb}/${hw.gpu.vram_total_gb} GB VRAM`
+          : 'No CUDA GPU detected';
+        const qwenDot = eng.qwen_gpu.loaded ? 'on' : (eng.qwen_gpu.installed ? 'warn' : '');
+        const qwenLabel = eng.qwen_gpu.loaded ? 'Loaded' : (eng.qwen_gpu.installed ? 'Ready (Idle)' : 'Not Installed');
+
+        document.getElementById('statusBar').innerHTML = `
+          <span class="pill">RAM: ${hw.ram_used_gb}/${hw.ram_total_gb} GB</span>
+          <span class="pill">${gpuText}</span>
+          <span class="pill"><span class="dot ${eng.kokoro_cpu.loaded ? 'on' : 'warn'}"></span>Kokoro CPU</span>
+          <span class="pill"><span class="dot ${eng.whisper_cpu.loaded ? 'on' : 'warn'}"></span>Whisper CPU</span>
+          <span class="pill"><span class="dot ${qwenDot}"></span>Qwen GPU: ${qwenLabel}</span>
+          <span class="pill"><span class="dot ${eng.ollama_llm.reachable ? 'on' : ''}"></span>Ollama LLM</span>
+        `;
+      } catch (e) {
+        console.error(e);
+      }
+    }
+
+    async function loadVoices() {
+      try {
+        const res = await fetch('/api/voices');
+        if (!res.ok) return;
+        const data = await res.json();
+        ['fastVoice', 'hybridVoice'].forEach(id => {
+          const sel = document.getElementById(id);
+          sel.innerHTML = data.voices.map(v => `<option value="${v}" ${v === 'af_sarah' ? 'selected' : ''}>${v}</option>`).join('');
+        });
+      } catch (e) {
+        console.error(e);
+      }
+    }
+
+    async function runFastTts() {
+      const btn = document.getElementById('fastBtn');
+      const err = document.getElementById('fastError');
+      const resBox = document.getElementById('fastResult');
+      err.textContent = '';
+      btn.disabled = true;
+      btn.textContent = 'Generating on CPU...';
+      try {
+        const res = await fetch('/api/tts/fast', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            text: document.getElementById('fastText').value,
+            voice: document.getElementById('fastVoice').value,
+            speed: parseFloat(document.getElementById('fastSpeed').value || '1.0'),
+            lang: document.getElementById('fastLang').value,
+          }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || 'Generation failed');
+        document.getElementById('fastMeta').textContent = `${data.engine} • ${data.audio_duration_sec}s audio in ${data.elapsed_sec}s`;
+        document.getElementById('fastAudio').src = data.audio_url;
+        resBox.classList.add('show');
+        refreshStatus();
+      } catch (e) {
+        err.textContent = e.message;
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Generate on CPU';
+      }
+    }
+
+    async function runCloneTts() {
+      const btn = document.getElementById('cloneBtn');
+      const err = document.getElementById('cloneError');
+      const resBox = document.getElementById('cloneResult');
+      const fileInput = document.getElementById('cloneFile');
+      err.textContent = '';
+      if (!fileInput.files.length) {
+        err.textContent = 'Please select a reference audio file.';
+        return;
+      }
+      btn.disabled = true;
+      btn.textContent = 'Processing (Whisper CPU + Qwen GPU)...';
+      try {
+        const fd = new FormData();
+        fd.append('text', document.getElementById('cloneText').value);
+        fd.append('language', document.getElementById('cloneLang').value);
+        fd.append('ref_text', document.getElementById('cloneRefText').value);
+        fd.append('unload_after', document.getElementById('cloneUnload').checked);
+        fd.append('ref_audio', fileInput.files[0]);
+
+        const res = await fetch('/api/tts/clone', { method: 'POST', body: fd });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || 'Clone failed');
+        document.getElementById('cloneMeta').textContent =
+          `${data.engine} • ${data.audio_duration_sec}s audio in ${data.elapsed_sec}s • Ref: "${data.detected_ref_text}"`;
+        document.getElementById('cloneAudio').src = data.audio_url;
+        resBox.classList.add('show');
+        refreshStatus();
+      } catch (e) {
+        err.textContent = e.message;
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Clone & Generate on GPU';
+      }
+    }
+
+    async function runHybridTts() {
+      const btn = document.getElementById('hybridBtn');
+      const err = document.getElementById('hybridError');
+      const resBox = document.getElementById('hybridResult');
+      err.textContent = '';
+      btn.disabled = true;
+      btn.textContent = 'Running Hybrid Sync Pipeline...';
+      try {
+        const fd = new FormData();
+        fd.append('script', document.getElementById('hybridScript').value);
+        fd.append('narrator_voice', document.getElementById('hybridVoice').value);
+        fd.append('pause_sec', document.getElementById('hybridPause').value);
+        fd.append('unload_gpu_after', document.getElementById('hybridUnload').checked);
+        const refFile = document.getElementById('hybridRefFile');
+        if (refFile.files.length) {
+          fd.append('ref_audio', refFile.files[0]);
+        }
+
+        const res = await fetch('/api/tts/hybrid', { method: 'POST', body: fd });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || 'Hybrid pipeline failed');
+        document.getElementById('hybridMeta').textContent =
+          `Stitched ${data.segments.length} segments • ${data.audio_duration_sec}s total in ${data.elapsed_sec}s`;
+        document.getElementById('hybridAudio').src = data.audio_url;
+        document.getElementById('hybridSegments').innerHTML = data.segments
+          .map((s, i) => `<div class="seg-item">#${i+1} <b>[${s.tag}]</b> via ${s.engine} (${s.sec}s): ${s.text}</div>`)
+          .join('');
+        resBox.classList.add('show');
+        refreshStatus();
+      } catch (e) {
+        err.textContent = e.message;
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Run Hybrid Sync Pipeline';
+      }
+    }
+
+    async function generateScript() {
+      const btn = document.getElementById('llmBtn');
+      const err = document.getElementById('hybridError');
+      err.textContent = '';
+      btn.disabled = true;
+      btn.textContent = 'Writing...';
+      try {
+        const res = await fetch('/api/llm/script', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ topic: document.getElementById('llmTopic').value }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || 'Ollama request failed');
+        document.getElementById('hybridScript').value = data.script;
+      } catch (e) {
+        err.textContent = e.message;
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Write Script via Ollama';
+      }
+    }
+
+    async function unloadGpu() {
+      await fetch('/api/gpu/unload', { method: 'POST' });
+      refreshStatus();
+    }
+
+    refreshStatus();
+    loadVoices();
+  </script>
+</body>
+</html>

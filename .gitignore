@@ -1,0 +1,17 @@
+# Virtual environments & env files
+.venv/
+venv/
+.env
+.env.*
+
+# Local AI models & generated audio outputs
+models/
+outputs/
+*.wav
+*.mp3
+
+# Python caches
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
