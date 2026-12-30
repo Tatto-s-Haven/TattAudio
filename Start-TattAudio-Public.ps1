@@ -33,9 +33,9 @@ try {
         -ArgumentList "-m", "uvicorn", "app.server:app", "--host", "0.0.0.0", "--port", "8000" `
         -PassThru -NoNewWindow
 
-    Write-Host "Starting Cloudflare HTTPS tunnel..." -ForegroundColor Cyan
+    Write-Host "Starting Cloudflare HTTPS tunnel (IPv4 HTTP/2)..." -ForegroundColor Cyan
     $cfProc = Start-Process -FilePath $cloudflared `
-        -ArgumentList "tunnel", "--url", "http://127.0.0.1:8000", "--logfile", $tunnelLog `
+        -ArgumentList "tunnel", "--protocol", "http2", "--edge-ip-version", "4", "--url", "http://127.0.0.1:8000", "--logfile", $tunnelLog `
         -PassThru -NoNewWindow
 
     $publicUrl = $null
