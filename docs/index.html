@@ -261,15 +261,11 @@
       const params = new URLSearchParams(window.location.search);
       const fromQuery = params.get('backend');
       if (fromQuery) {
-        const cleaned = fromQuery.replace(/\/+$/, '');
-        localStorage.setItem(STORAGE_KEY, cleaned);
-        return cleaned;
+        return fromQuery.replace(/\/+$/, '');
       }
       if (location.hostname === '127.0.0.1' || location.hostname === 'localhost') {
         return location.origin;
       }
-      const saved = localStorage.getItem(STORAGE_KEY);
-      if (saved) return saved.replace(/\/+$/, '');
       try {
         const res = await fetch(`./backend.json?t=${Date.now()}`, { cache: 'no-store' });
         if (res.ok) {
@@ -277,8 +273,10 @@
           if (data.backend_url) return String(data.backend_url).replace(/\/+$/, '');
         }
       } catch (e) {
-        // Fall back to localhost
+        // Fall back to saved URL or localhost
       }
+      const saved = localStorage.getItem(STORAGE_KEY);
+      if (saved) return saved.replace(/\/+$/, '');
       return 'http://127.0.0.1:8000';
     }
 
@@ -322,7 +320,7 @@
 
     async function refreshStatus() {
       const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 4000);
+      const timer = setTimeout(() => controller.abort(), 8000);
       try {
         const res = await fetch(apiUrl('/api/status'), { signal: controller.signal });
         clearTimeout(timer);
