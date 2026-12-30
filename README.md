@@ -29,8 +29,14 @@ A fast, local Text-to-Speech & Voice-Cloning studio engineered for **8 GB VRAM +
    ```
    *(Otherwise, models download automatically into `models/` on first use.)*
 
-3. **Start the backend:**
-   Double-click **`Start-TattAudio.bat`** (or run `uvicorn app.server:app --host 0.0.0.0 --port 8000`).
+3. **Start the backend for any device (recommended):**
+   Double-click **`Start-TattAudio.bat`**.
+   This automatically:
+   - Starts the local FastAPI backend (`http://127.0.0.1:8000`)
+   - Opens a free HTTPS Cloudflare Tunnel (`https://....trycloudflare.com`)
+   - Updates `docs/backend.json` and pushes it to GitHub so **`https://tatto-s-haven.github.io/TattAudio/`** connects to your PC automatically from any phone, tablet, or computer.
+
+   *(To run local-only without a public tunnel, run `Start-TattAudio.bat local`.)*
 
 ## GitHub Pages Frontend + Local PC Backend
 

@@ -116,6 +116,7 @@
       <span style="color:var(--muted); font-weight:600;">Backend URL:</span>
       <input id="backendUrlInput" type="text" placeholder="http://127.0.0.1:8000 or https://your-tunnel.trycloudflare.com" />
       <button class="secondary" onclick="saveBackendUrl()">Connect</button>
+      <button class="secondary" onclick="resetToAutoBackend()" title="Use live URL from backend.json">Auto</button>
     </div>
 
     <div id="offlineBanner" class="offline-banner">
@@ -254,8 +255,9 @@
 
   <script>
     const STORAGE_KEY = 'tattaudio_backend_url';
+    let API_BASE = 'http://127.0.0.1:8000';
 
-    function resolveInitialBackend() {
+    async function resolveInitialBackend() {
       const params = new URLSearchParams(window.location.search);
       const fromQuery = params.get('backend');
       if (fromQuery) {
@@ -263,16 +265,22 @@
         localStorage.setItem(STORAGE_KEY, cleaned);
         return cleaned;
       }
-      const saved = localStorage.getItem(STORAGE_KEY);
-      if (saved) return saved.replace(/\/+$/, '');
       if (location.hostname === '127.0.0.1' || location.hostname === 'localhost') {
         return location.origin;
       }
+      const saved = localStorage.getItem(STORAGE_KEY);
+      if (saved) return saved.replace(/\/+$/, '');
+      try {
+        const res = await fetch(`./backend.json?t=${Date.now()}`, { cache: 'no-store' });
+        if (res.ok) {
+          const data = await res.json();
+          if (data.backend_url) return String(data.backend_url).replace(/\/+$/, '');
+        }
+      } catch (e) {
+        // Fall back to localhost
+      }
       return 'http://127.0.0.1:8000';
     }
-
-    let API_BASE = resolveInitialBackend();
-    document.getElementById('backendUrlInput').value = API_BASE;
 
     function apiUrl(path) {
       return `${API_BASE}${path}`;
@@ -283,6 +291,13 @@
       if (!val) return;
       API_BASE = val;
       localStorage.setItem(STORAGE_KEY, val);
+      checkConnection();
+    }
+
+    async function resetToAutoBackend() {
+      localStorage.removeItem(STORAGE_KEY);
+      API_BASE = await resolveInitialBackend();
+      document.getElementById('backendUrlInput').value = API_BASE;
       checkConnection();
     }
 
@@ -505,7 +520,11 @@
       }
     }
 
-    checkConnection();
+    (async () => {
+      API_BASE = await resolveInitialBackend();
+      document.getElementById('backendUrlInput').value = API_BASE;
+      checkConnection();
+    })();
   </script>
 </body>
 </html>

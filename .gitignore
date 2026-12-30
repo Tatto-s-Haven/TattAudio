@@ -4,6 +4,9 @@ venv/
 .env
 .env.*
 
+# Local binaries (e.g. cloudflared)
+bin/
+
 # Local AI models & generated audio outputs
 models/
 outputs/
