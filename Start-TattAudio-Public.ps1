@@ -72,13 +72,23 @@ try {
     git push origin main
 
     Write-Host "Waiting for tunnel DNS/routing to become reachable..." -ForegroundColor Cyan
-    for ($j = 0; $j -lt 20; $j++) {
+    Start-Sleep -Seconds 8
+    $reachable = $false
+    for ($j = 0; $j -lt 15; $j++) {
         try {
-            $resp = Invoke-WebRequest -Uri "$publicUrl/api/status" -UseBasicParsing -TimeoutSec 3
-            if ($resp.StatusCode -eq 200) { break }
+            $resp = Invoke-WebRequest -Uri "$publicUrl/api/status" -UseBasicParsing -TimeoutSec 4
+            if ($resp.StatusCode -eq 200) {
+                $reachable = $true
+                break
+            }
         } catch {
-            Start-Sleep -Seconds 2
+            ipconfig /flushdns | Out-Null
+            Start-Sleep -Seconds 3
         }
+    }
+    if (-not $reachable) {
+        Write-Host "[WARN] Tunnel is up, but your PC's ISP DNS did not resolve $publicUrl yet." -ForegroundColor Yellow
+        Write-Host "       If your browser can't reach it, set DNS to 1.1.1.1 or 8.8.8.8 (or test on mobile data)." -ForegroundColor Yellow
     }
 
     Write-Host ""

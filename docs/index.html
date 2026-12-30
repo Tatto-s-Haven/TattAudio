@@ -80,6 +80,23 @@
     textarea { min-height: 110px; resize: vertical; }
     .row { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; }
     .actions { display: flex; gap: 10px; align-items: center; margin-top: 16px; flex-wrap: wrap; }
+    button {
+      transition: transform 0.12s ease, background-color 0.18s ease, box-shadow 0.18s ease, opacity 0.18s ease;
+    }
+    button:hover:not(:disabled) {
+      filter: brightness(1.1);
+      transform: translateY(-1px);
+    }
+    button:active:not(:disabled) {
+      transform: scale(0.96);
+    }
+    button.clicked {
+      animation: btnPulse 0.35s ease;
+    }
+    @keyframes btnPulse {
+      0% { box-shadow: 0 0 0 0 rgba(108, 140, 255, 0.55); }
+      100% { box-shadow: 0 0 0 10px rgba(108, 140, 255, 0); }
+    }
     button.primary {
       background: var(--accent); color: #fff; border: none; padding: 10px 18px;
       border-radius: 8px; font-weight: 600; cursor: pointer; font-size: 0.95rem;
@@ -115,8 +132,8 @@
     <div class="backend-bar">
       <span style="color:var(--muted); font-weight:600;">Backend URL:</span>
       <input id="backendUrlInput" type="text" placeholder="http://127.0.0.1:8000 or https://your-tunnel.trycloudflare.com" />
-      <button class="secondary" onclick="saveBackendUrl()">Connect</button>
-      <button class="secondary" onclick="resetToAutoBackend()" title="Use live URL from backend.json">Auto</button>
+      <button class="secondary" id="connectBtn" onclick="saveBackendUrl(this)">Connect</button>
+      <button class="secondary" id="autoBtn" onclick="resetToAutoBackend(this)" title="Use live URL from backend.json">Auto</button>
     </div>
 
     <div id="offlineBanner" class="offline-banner">
@@ -124,7 +141,7 @@
         <strong>Backend is Offline:</strong> Could not reach the TTS server at <code id="offlineUrlText"></code>.
         Start your PC backend by running <code>Start-TattAudio.bat</code> (or update the Backend URL above).
       </div>
-      <button class="secondary" onclick="checkConnection()">Retry</button>
+      <button class="secondary" id="retryBtn" onclick="retryConnection(this)">Retry</button>
     </div>
 
     <div class="status-bar" id="statusBar">
@@ -293,19 +310,48 @@
       return `${API_BASE}${path}`;
     }
 
-    function saveBackendUrl() {
+    function pulseButton(btn) {
+      if (!btn) return;
+      btn.classList.remove('clicked');
+      void btn.offsetWidth;
+      btn.classList.add('clicked');
+    }
+
+    document.addEventListener('click', (e) => {
+      const btn = e.target.closest('button');
+      if (btn && !btn.disabled) pulseButton(btn);
+    });
+
+    function saveBackendUrl(btn) {
       const val = document.getElementById('backendUrlInput').value.trim().replace(/\/+$/, '');
       if (!val) return;
       API_BASE = val;
       localStorage.setItem(STORAGE_KEY, val);
-      checkConnection();
+      retryConnection(btn);
     }
 
-    async function resetToAutoBackend() {
+    async function resetToAutoBackend(btn) {
       localStorage.removeItem(STORAGE_KEY);
+      if (btn) { btn.disabled = true; btn.textContent = 'Syncing...'; }
       API_BASE = await resolveInitialBackend();
       document.getElementById('backendUrlInput').value = API_BASE;
-      checkConnection();
+      const ok = await checkConnection();
+      if (btn) {
+        btn.textContent = ok ? 'Synced ✓' : 'Auto';
+        btn.disabled = false;
+        if (ok) setTimeout(() => { btn.textContent = 'Auto'; }, 1500);
+      }
+    }
+
+    async function retryConnection(btn) {
+      const orig = btn ? btn.textContent : '';
+      if (btn) { btn.disabled = true; btn.textContent = 'Checking...'; }
+      const ok = await checkConnection();
+      if (btn) {
+        btn.textContent = ok ? 'Connected ✓' : orig;
+        btn.disabled = false;
+        if (ok && orig) setTimeout(() => { btn.textContent = orig; }, 1500);
+      }
     }
 
     function setOfflineState(isOffline) {
