@@ -7,18 +7,26 @@ import time
 from pathlib import Path
 
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from app.audio_utils import save_wav, stitch_segments
-from app.config import OUTPUTS_DIR, STATIC_DIR, get_system_stats
+from app.config import DOCS_DIR, OUTPUTS_DIR, get_system_stats
 from app.engines.kokoro_cpu import kokoro_engine
 from app.engines.llm_brain import check_ollama_available, generate_hybrid_script
 from app.engines.qwen_gpu import qwen_gpu_engine
 from app.engines.whisper_cpu import whisper_engine
 
 app = FastAPI(title="Hybrid TTS Studio", version="1.0.0")
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=False,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
 app.mount("/outputs", StaticFiles(directory=str(OUTPUTS_DIR)), name="outputs")
 
 
@@ -57,7 +65,7 @@ def _parse_hybrid_lines(script: str) -> list[tuple[str, str]]:
 
 @app.get("/")
 def index() -> FileResponse:
-    return FileResponse(str(STATIC_DIR / "index.html"))
+    return FileResponse(str(DOCS_DIR / "index.html"))
 
 
 @app.get("/api/status")

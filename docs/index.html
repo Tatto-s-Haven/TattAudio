@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Hybrid TTS Studio (CPU + GPU)</title>
+  <title>TattAudio — Hybrid TTS Studio</title>
   <style>
     :root {
       --bg: #0f1117;
@@ -25,9 +25,29 @@
       line-height: 1.5;
     }
     .container { max-width: 980px; margin: 0 auto; padding: 24px 16px 48px; }
-    header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 18px; }
+    header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 16px; }
     h1 { margin: 0; font-size: 1.45rem; font-weight: 700; }
     .subtitle { color: var(--muted); font-size: 0.9rem; margin-top: 2px; }
+    .backend-bar {
+      display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
+      background: var(--panel); border: 1px solid var(--border);
+      border-radius: 10px; padding: 10px 14px; margin-bottom: 12px; font-size: 0.85rem;
+    }
+    .backend-bar input {
+      flex: 1; min-width: 220px; background: #10131a; color: var(--text);
+      border: 1px solid var(--border); border-radius: 6px; padding: 6px 10px; font-size: 0.85rem;
+    }
+    .offline-banner {
+      display: none;
+      background: rgba(239, 68, 68, 0.12);
+      border: 1px solid var(--danger);
+      color: #fecaca;
+      border-radius: 10px;
+      padding: 12px 16px;
+      margin-bottom: 14px;
+      font-size: 0.9rem;
+    }
+    .offline-banner.show { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
     .status-bar {
       display: flex; flex-wrap: wrap; gap: 10px; align-items: center;
       background: var(--panel); border: 1px solid var(--border);
@@ -40,6 +60,7 @@
     .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
     .dot.on { background: var(--accent-2); }
     .dot.warn { background: var(--warn); }
+    .dot.off { background: var(--danger); }
     .tabs { display: flex; gap: 8px; margin-bottom: 16px; flex-wrap: wrap; }
     .tab-btn {
       background: var(--panel); color: var(--muted); border: 1px solid var(--border);
@@ -65,9 +86,9 @@
     }
     button.secondary {
       background: #232836; color: var(--text); border: 1px solid var(--border);
-      padding: 8px 14px; border-radius: 8px; font-weight: 600; cursor: pointer; font-size: 0.85rem;
+      padding: 7px 13px; border-radius: 8px; font-weight: 600; cursor: pointer; font-size: 0.85rem;
     }
-    button:disabled { opacity: 0.55; cursor: not-allowed; }
+    button:disabled { opacity: 0.5; cursor: not-allowed; }
     .result {
       margin-top: 16px; padding: 14px; border-radius: 10px; background: #10131a;
       border: 1px solid var(--border); display: none;
@@ -85,14 +106,28 @@
   <div class="container">
     <header>
       <div>
-        <h1>Hybrid TTS Studio</h1>
+        <h1>TattAudio — Hybrid TTS Studio</h1>
         <div class="subtitle">CPU (Kokoro-82M + Whisper + Stitcher) &amp; GPU (Qwen3-TTS) working in sync</div>
       </div>
-      <button class="secondary" onclick="unloadGpu()">Unload GPU VRAM</button>
+      <button class="secondary" id="unloadBtn" onclick="unloadGpu()">Unload GPU VRAM</button>
     </header>
 
+    <div class="backend-bar">
+      <span style="color:var(--muted); font-weight:600;">Backend URL:</span>
+      <input id="backendUrlInput" type="text" placeholder="http://127.0.0.1:8000 or https://your-tunnel.trycloudflare.com" />
+      <button class="secondary" onclick="saveBackendUrl()">Connect</button>
+    </div>
+
+    <div id="offlineBanner" class="offline-banner">
+      <div>
+        <strong>Backend is Offline:</strong> Could not reach the TTS server at <code id="offlineUrlText"></code>.
+        Start your PC backend by running <code>Start-TattAudio.bat</code> (or update the Backend URL above).
+      </div>
+      <button class="secondary" onclick="checkConnection()">Retry</button>
+    </div>
+
     <div class="status-bar" id="statusBar">
-      <span class="pill">Loading hardware status...</span>
+      <span class="pill">Checking backend connection...</span>
     </div>
 
     <div class="tabs">
@@ -104,7 +139,7 @@
     <!-- TAB 1: FAST CPU -->
     <div id="tab-fast" class="card active">
       <label for="fastText">Text to Speak (Kokoro-82M on CPU)</label>
-      <textarea id="fastText" placeholder="Enter text here...">Welcome to Hybrid TTS Studio. This voice is running locally on your Intel Core i7 CPU, keeping your RTX 3070 VRAM completely free.</textarea>
+      <textarea id="fastText" placeholder="Enter text here...">Welcome to TattAudio Hybrid TTS Studio. This voice is running locally on the CPU, keeping GPU VRAM completely free.</textarea>
       <div class="row">
         <div>
           <label for="fastVoice">Voice</label>
@@ -123,7 +158,7 @@
         </div>
       </div>
       <div class="actions">
-        <button class="primary" id="fastBtn" onclick="runFastTts()">Generate on CPU</button>
+        <button class="primary gen-btn" id="fastBtn" onclick="runFastTts()">Generate on CPU</button>
       </div>
       <div id="fastError" class="error"></div>
       <div id="fastResult" class="result">
@@ -140,8 +175,8 @@
       <label for="cloneRefText">Reference Transcript (leave blank to auto-transcribe on CPU with Whisper)</label>
       <input id="cloneRefText" type="text" placeholder="Optional: exact words spoken in the reference clip" />
 
-      <label for="cloneText">Text to Generate in Cloned Voice (Qwen3-TTS on RTX 3070)</label>
-      <textarea id="cloneText" placeholder="Type what you want the cloned voice to say...">This is a zero-shot voice clone running on my RTX 3070 GPU, while Whisper handled transcription on the CPU.</textarea>
+      <label for="cloneText">Text to Generate in Cloned Voice (Qwen3-TTS on GPU)</label>
+      <textarea id="cloneText" placeholder="Type what you want the cloned voice to say...">This is a zero-shot voice clone running on the RTX 3070 GPU, while Whisper handled transcription on the CPU.</textarea>
 
       <div class="row">
         <div>
@@ -161,7 +196,7 @@
         <label for="cloneUnload" style="margin:0;">Unload GPU VRAM immediately after generation</label>
       </div>
       <div class="actions">
-        <button class="primary" id="cloneBtn" onclick="runCloneTts()">Clone &amp; Generate on GPU</button>
+        <button class="primary gen-btn" id="cloneBtn" onclick="runCloneTts()">Clone &amp; Generate on GPU</button>
       </div>
       <div id="cloneError" class="error"></div>
       <div id="cloneResult" class="result">
@@ -178,14 +213,14 @@
           <input id="llmTopic" type="text" placeholder="e.g., A sci-fi AI explaining how hybrid CPU+GPU works" />
         </div>
         <div>
-          <button class="secondary" id="llmBtn" onclick="generateScript()" style="width:100%; height:41px;">Write Script via Ollama</button>
+          <button class="secondary gen-btn" id="llmBtn" onclick="generateScript()" style="width:100%; height:41px;">Write Script via Ollama</button>
         </div>
       </div>
 
       <label for="hybridScript">Multi-Engine Script ([NARRATOR] runs on CPU Kokoro, [CLONE] runs on GPU Qwen3-TTS)</label>
       <textarea id="hybridScript" style="min-height:150px;">[NARRATOR] Welcome to our hybrid audio pipeline.
 [NARRATOR] Notice how fast and clean the narrator lines render on the CPU.
-[CLONE] And whenever a line needs my custom cloned voice, the RTX 3070 steps in seamlessly.</textarea>
+[CLONE] And whenever a line needs my custom cloned voice, the GPU steps in seamlessly.</textarea>
 
       <div class="row">
         <div>
@@ -206,7 +241,7 @@
         <label for="hybridUnload" style="margin:0;">Unload GPU VRAM after stitching completes</label>
       </div>
       <div class="actions">
-        <button class="primary" id="hybridBtn" onclick="runHybridTts()">Run Hybrid Sync Pipeline</button>
+        <button class="primary gen-btn" id="hybridBtn" onclick="runHybridTts()">Run Hybrid Sync Pipeline</button>
       </div>
       <div id="hybridError" class="error"></div>
       <div id="hybridResult" class="result">
@@ -218,6 +253,51 @@
   </div>
 
   <script>
+    const STORAGE_KEY = 'tattaudio_backend_url';
+
+    function resolveInitialBackend() {
+      const params = new URLSearchParams(window.location.search);
+      const fromQuery = params.get('backend');
+      if (fromQuery) {
+        const cleaned = fromQuery.replace(/\/+$/, '');
+        localStorage.setItem(STORAGE_KEY, cleaned);
+        return cleaned;
+      }
+      const saved = localStorage.getItem(STORAGE_KEY);
+      if (saved) return saved.replace(/\/+$/, '');
+      if (location.hostname === '127.0.0.1' || location.hostname === 'localhost') {
+        return location.origin;
+      }
+      return 'http://127.0.0.1:8000';
+    }
+
+    let API_BASE = resolveInitialBackend();
+    document.getElementById('backendUrlInput').value = API_BASE;
+
+    function apiUrl(path) {
+      return `${API_BASE}${path}`;
+    }
+
+    function saveBackendUrl() {
+      const val = document.getElementById('backendUrlInput').value.trim().replace(/\/+$/, '');
+      if (!val) return;
+      API_BASE = val;
+      localStorage.setItem(STORAGE_KEY, val);
+      checkConnection();
+    }
+
+    function setOfflineState(isOffline) {
+      const banner = document.getElementById('offlineBanner');
+      document.getElementById('offlineUrlText').textContent = API_BASE;
+      banner.classList.toggle('show', isOffline);
+      document.querySelectorAll('.gen-btn').forEach(b => { b.disabled = isOffline; });
+      document.getElementById('unloadBtn').disabled = isOffline;
+      if (isOffline) {
+        document.getElementById('statusBar').innerHTML =
+          `<span class="pill"><span class="dot off"></span>Backend Offline (${API_BASE})</span>`;
+      }
+    }
+
     function switchTab(name, btn) {
       document.querySelectorAll('.card').forEach(c => c.classList.remove('active'));
       document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
@@ -226,9 +306,15 @@
     }
 
     async function refreshStatus() {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 4000);
       try {
-        const res = await fetch('/api/status');
+        const res = await fetch(apiUrl('/api/status'), { signal: controller.signal });
+        clearTimeout(timer);
+        if (!res.ok) throw new Error('Bad status');
         const data = await res.json();
+        setOfflineState(false);
+
         const hw = data.hardware;
         const eng = data.engines;
         const gpuText = hw.gpu
@@ -238,6 +324,7 @@
         const qwenLabel = eng.qwen_gpu.loaded ? 'Loaded' : (eng.qwen_gpu.installed ? 'Ready (Idle)' : 'Not Installed');
 
         document.getElementById('statusBar').innerHTML = `
+          <span class="pill"><span class="dot on"></span>Online</span>
           <span class="pill">RAM: ${hw.ram_used_gb}/${hw.ram_total_gb} GB</span>
           <span class="pill">${gpuText}</span>
           <span class="pill"><span class="dot ${eng.kokoro_cpu.loaded ? 'on' : 'warn'}"></span>Kokoro CPU</span>
@@ -245,14 +332,17 @@
           <span class="pill"><span class="dot ${qwenDot}"></span>Qwen GPU: ${qwenLabel}</span>
           <span class="pill"><span class="dot ${eng.ollama_llm.reachable ? 'on' : ''}"></span>Ollama LLM</span>
         `;
+        return true;
       } catch (e) {
-        console.error(e);
+        clearTimeout(timer);
+        setOfflineState(true);
+        return false;
       }
     }
 
     async function loadVoices() {
       try {
-        const res = await fetch('/api/voices');
+        const res = await fetch(apiUrl('/api/voices'));
         if (!res.ok) return;
         const data = await res.json();
         ['fastVoice', 'hybridVoice'].forEach(id => {
@@ -260,8 +350,13 @@
           sel.innerHTML = data.voices.map(v => `<option value="${v}" ${v === 'af_sarah' ? 'selected' : ''}>${v}</option>`).join('');
         });
       } catch (e) {
-        console.error(e);
+        // Backend offline; ignore
       }
+    }
+
+    async function checkConnection() {
+      const ok = await refreshStatus();
+      if (ok) await loadVoices();
     }
 
     async function runFastTts() {
@@ -272,7 +367,7 @@
       btn.disabled = true;
       btn.textContent = 'Generating on CPU...';
       try {
-        const res = await fetch('/api/tts/fast', {
+        const res = await fetch(apiUrl('/api/tts/fast'), {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -285,11 +380,14 @@
         const data = await res.json();
         if (!res.ok) throw new Error(data.detail || 'Generation failed');
         document.getElementById('fastMeta').textContent = `${data.engine} • ${data.audio_duration_sec}s audio in ${data.elapsed_sec}s`;
-        document.getElementById('fastAudio').src = data.audio_url;
+        document.getElementById('fastAudio').src = apiUrl(data.audio_url);
         resBox.classList.add('show');
         refreshStatus();
       } catch (e) {
-        err.textContent = e.message;
+        err.textContent = e.message.includes('Failed to fetch')
+          ? 'Backend is offline. Please run Start-TattAudio.bat on your PC.'
+          : e.message;
+        if (e.message.includes('Failed to fetch')) setOfflineState(true);
       } finally {
         btn.disabled = false;
         btn.textContent = 'Generate on CPU';
@@ -316,16 +414,19 @@
         fd.append('unload_after', document.getElementById('cloneUnload').checked);
         fd.append('ref_audio', fileInput.files[0]);
 
-        const res = await fetch('/api/tts/clone', { method: 'POST', body: fd });
+        const res = await fetch(apiUrl('/api/tts/clone'), { method: 'POST', body: fd });
         const data = await res.json();
         if (!res.ok) throw new Error(data.detail || 'Clone failed');
         document.getElementById('cloneMeta').textContent =
           `${data.engine} • ${data.audio_duration_sec}s audio in ${data.elapsed_sec}s • Ref: "${data.detected_ref_text}"`;
-        document.getElementById('cloneAudio').src = data.audio_url;
+        document.getElementById('cloneAudio').src = apiUrl(data.audio_url);
         resBox.classList.add('show');
         refreshStatus();
       } catch (e) {
-        err.textContent = e.message;
+        err.textContent = e.message.includes('Failed to fetch')
+          ? 'Backend is offline. Please run Start-TattAudio.bat on your PC.'
+          : e.message;
+        if (e.message.includes('Failed to fetch')) setOfflineState(true);
       } finally {
         btn.disabled = false;
         btn.textContent = 'Clone & Generate on GPU';
@@ -350,19 +451,22 @@
           fd.append('ref_audio', refFile.files[0]);
         }
 
-        const res = await fetch('/api/tts/hybrid', { method: 'POST', body: fd });
+        const res = await fetch(apiUrl('/api/tts/hybrid'), { method: 'POST', body: fd });
         const data = await res.json();
         if (!res.ok) throw new Error(data.detail || 'Hybrid pipeline failed');
         document.getElementById('hybridMeta').textContent =
           `Stitched ${data.segments.length} segments • ${data.audio_duration_sec}s total in ${data.elapsed_sec}s`;
-        document.getElementById('hybridAudio').src = data.audio_url;
+        document.getElementById('hybridAudio').src = apiUrl(data.audio_url);
         document.getElementById('hybridSegments').innerHTML = data.segments
           .map((s, i) => `<div class="seg-item">#${i+1} <b>[${s.tag}]</b> via ${s.engine} (${s.sec}s): ${s.text}</div>`)
           .join('');
         resBox.classList.add('show');
         refreshStatus();
       } catch (e) {
-        err.textContent = e.message;
+        err.textContent = e.message.includes('Failed to fetch')
+          ? 'Backend is offline. Please run Start-TattAudio.bat on your PC.'
+          : e.message;
+        if (e.message.includes('Failed to fetch')) setOfflineState(true);
       } finally {
         btn.disabled = false;
         btn.textContent = 'Run Hybrid Sync Pipeline';
@@ -376,7 +480,7 @@
       btn.disabled = true;
       btn.textContent = 'Writing...';
       try {
-        const res = await fetch('/api/llm/script', {
+        const res = await fetch(apiUrl('/api/llm/script'), {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ topic: document.getElementById('llmTopic').value }),
@@ -393,12 +497,15 @@
     }
 
     async function unloadGpu() {
-      await fetch('/api/gpu/unload', { method: 'POST' });
-      refreshStatus();
+      try {
+        await fetch(apiUrl('/api/gpu/unload'), { method: 'POST' });
+        refreshStatus();
+      } catch (e) {
+        setOfflineState(true);
+      }
     }
 
-    refreshStatus();
-    loadVoices();
+    checkConnection();
   </script>
 </body>
 </html>

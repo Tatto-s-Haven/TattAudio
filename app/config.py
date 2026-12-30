@@ -10,7 +10,7 @@ import psutil
 BASE_DIR = Path(__file__).resolve().parent.parent
 MODELS_DIR = BASE_DIR / "models"
 OUTPUTS_DIR = BASE_DIR / "outputs"
-STATIC_DIR = Path(__file__).resolve().parent / "static"
+DOCS_DIR = BASE_DIR / "docs"
 
 MODELS_DIR.mkdir(parents=True, exist_ok=True)
 OUTPUTS_DIR.mkdir(parents=True, exist_ok=True)

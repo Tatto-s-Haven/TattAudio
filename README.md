@@ -1,4 +1,4 @@
-# Hybrid TTS Studio (CPU + GPU Split)
+# TattAudio — Hybrid TTS Studio (CPU + GPU Split)
 
 A fast, local Text-to-Speech & Voice-Cloning studio engineered for **8 GB VRAM + 16 GB RAM** laptops (tested on Acer Nitro 5 with Intel Core i7 + RTX 3070 Ti 8 GB).
 
@@ -14,7 +14,7 @@ A fast, local Text-to-Speech & Voice-Cloning studio engineered for **8 GB VRAM +
 
 ## Quick Start
 
-1. **Run the setup script** (creates `.venv` and installs the fast CPU stack first):
+1. **Install dependencies:**
    ```powershell
    .\setup.ps1
    ```
@@ -23,10 +23,23 @@ A fast, local Text-to-Speech & Voice-Cloning studio engineered for **8 GB VRAM +
    .\setup.ps1 -WithGpu
    ```
 
-2. **Start the server:**
+2. **(Optional) Pre-download all offline models into `models/`:**
    ```powershell
-   .\.venv\Scripts\python.exe -m uvicorn app.server:app --host 127.0.0.1 --port 8000
+   .\.venv\Scripts\python.exe download_models.py
    ```
+   *(Otherwise, models download automatically into `models/` on first use.)*
 
-3. **Open in browser:**
-   Navigate to `http://127.0.0.1:8000`
+3. **Start the backend:**
+   Double-click **`Start-TattAudio.bat`** (or run `uvicorn app.server:app --host 0.0.0.0 --port 8000`).
+
+## GitHub Pages Frontend + Local PC Backend
+
+The static frontend lives in `docs/index.html` so it can be hosted directly via **GitHub Pages** (`Settings -> Pages -> Deploy from branch: main /docs`).
+
+- **On the same PC:** GitHub Pages connects to `http://127.0.0.1:8000` automatically once `Start-TattAudio.bat` is running.
+- **For public/remote visitors (or a future online server):** Run an HTTPS tunnel such as Cloudflare Tunnel:
+  ```powershell
+  cloudflared tunnel --url http://127.0.0.1:8000
+  ```
+  Then paste the generated `https://....trycloudflare.com` URL into the **Backend URL** bar on the website (or share `?backend=https://....trycloudflare.com`).
+- If the backend is not running, the website displays a clear **Backend is Offline** banner and disables generation controls.
