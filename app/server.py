@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import tempfile
 import time
+from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
@@ -13,13 +14,22 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from app.audio_utils import save_wav, stitch_segments
-from app.config import DOCS_DIR, OUTPUTS_DIR, get_system_stats
+from app.config import DOCS_DIR, KOKORO_MODEL_PATH, KOKORO_VOICES_PATH, OUTPUTS_DIR, get_system_stats
 from app.engines.kokoro_cpu import kokoro_engine
 from app.engines.llm_brain import check_ollama_available, generate_hybrid_script
 from app.engines.qwen_gpu import qwen_gpu_engine
 from app.engines.whisper_cpu import whisper_engine
 
-app = FastAPI(title="Hybrid TTS Studio", version="1.0.0")
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    # Pre-load Kokoro into RAM at startup if already downloaded so first request is instant.
+    if KOKORO_MODEL_PATH.exists() and KOKORO_VOICES_PATH.exists():
+        kokoro_engine.load()
+    yield
+
+
+app = FastAPI(title="Hybrid TTS Studio", version="1.0.0", lifespan=lifespan)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
