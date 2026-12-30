@@ -71,6 +71,16 @@ try {
     git commit -m "Update live TattAudio backend tunnel URL" | Out-Null
     git push origin main
 
+    Write-Host "Waiting for tunnel DNS/routing to become reachable..." -ForegroundColor Cyan
+    for ($j = 0; $j -lt 20; $j++) {
+        try {
+            $resp = Invoke-WebRequest -Uri "$publicUrl/api/status" -UseBasicParsing -TimeoutSec 3
+            if ($resp.StatusCode -eq 200) { break }
+        } catch {
+            Start-Sleep -Seconds 2
+        }
+    }
+
     Write-Host ""
     Write-Host "==========================================================" -ForegroundColor Green
     Write-Host "  TattAudio is LIVE for any device!" -ForegroundColor Green

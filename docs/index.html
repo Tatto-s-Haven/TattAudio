@@ -266,14 +266,23 @@
       if (location.hostname === '127.0.0.1' || location.hostname === 'localhost') {
         return location.origin;
       }
-      try {
-        const res = await fetch(`./backend.json?t=${Date.now()}`, { cache: 'no-store' });
-        if (res.ok) {
-          const data = await res.json();
-          if (data.backend_url) return String(data.backend_url).replace(/\/+$/, '');
+      const sources = [
+        `https://api.github.com/repos/Tatto-s-Haven/TattAudio/contents/docs/backend.json?ref=main&t=${Date.now()}`,
+        `./backend.json?t=${Date.now()}`,
+      ];
+      for (const url of sources) {
+        try {
+          const headers = url.includes('api.github.com')
+            ? { Accept: 'application/vnd.github.raw+json' }
+            : {};
+          const res = await fetch(url, { cache: 'no-store', headers });
+          if (res.ok) {
+            const data = await res.json();
+            if (data.backend_url) return String(data.backend_url).replace(/\/+$/, '');
+          }
+        } catch (e) {
+          // Try next source
         }
-      } catch (e) {
-        // Fall back to saved URL or localhost
       }
       const saved = localStorage.getItem(STORAGE_KEY);
       if (saved) return saved.replace(/\/+$/, '');
